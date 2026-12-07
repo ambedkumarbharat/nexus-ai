@@ -1,0 +1,201 @@
+﻿{
+    "updatedAt":  "2026-12-05T09:18:03.904Z",
+    "createdAt":  "2026-12-05T09:13:45.810Z",
+    "id":  "GA8QyFfFP75NOfcc",
+    "name":  "Nexus AI - Image Studio API",
+    "description":  null,
+    "active":  false,
+    "isArchived":  false,
+    "nodes":  [
+                  {
+                      "parameters":  {
+                                         "httpMethod":  "POST",
+                                         "path":  "nexus/images/generate",
+                                         "responseMode":  "responseNode",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.webhook",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       -560,
+                                       -16
+                                   ],
+                      "id":  "5432f8cd-1727-44d0-9556-950770cb381b",
+                      "name":  "Webhook",
+                      "webhookId":  "a3495b32-46ca-41f7-af6e-2d8ecb545f9b"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "const body = $input.first().json.body ?? {};\n\nreturn [{\n    json: {\n        user_id: body.user_id ?? \"\",\n\n        session_id: body.session_id ?? \"\",\n\n        turn_id: body.turn_id ?? \"\",\n\n        prompt: body.prompt ?? \"\",\n\n        size: body.size ?? \"1024x1024\"\n    }\n}];"
+                                     },
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       -400,
+                                       -16
+                                   ],
+                      "id":  "64e5b605-413f-4484-ad64-405f35ca142c",
+                      "name":  "Prepare Image Request"
+                  },
+                  {
+                      "parameters":  {
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "value":  "GUDpWpL2NRxK1h70",
+                                                            "mode":  "list",
+                                                            "cachedResultUrl":  "/workflow/GUDpWpL2NRxK1h70",
+                                                            "cachedResultName":  "Nexus AI - Image Generation Engine"
+                                                        },
+                                         "workflowInputs":  {
+                                                                "mappingMode":  "defineBelow",
+                                                                "value":  {
+                                                                              "user_id":  "={{ $json.user_id }}",
+                                                                              "session_id":  "={{ $json.session_id }}",
+                                                                              "turn_id":  "={{ $json.turn_id }}",
+                                                                              "prompt":  "={{ $json.prompt }}",
+                                                                              "size":  "={{ $json.size }}"
+                                                                          },
+                                                                "matchingColumns":  [
+
+                                                                                    ],
+                                                                "schema":  [
+                                                                               {
+                                                                                   "id":  "user_id",
+                                                                                   "displayName":  "user_id",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "canBeUsedToMatch":  true,
+                                                                                   "type":  "string",
+                                                                                   "removed":  false
+                                                                               },
+                                                                               {
+                                                                                   "id":  "session_id",
+                                                                                   "displayName":  "session_id",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "canBeUsedToMatch":  true,
+                                                                                   "type":  "string",
+                                                                                   "removed":  false
+                                                                               },
+                                                                               {
+                                                                                   "id":  "turn_id",
+                                                                                   "displayName":  "turn_id",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "canBeUsedToMatch":  true,
+                                                                                   "type":  "string",
+                                                                                   "removed":  false
+                                                                               },
+                                                                               {
+                                                                                   "id":  "prompt",
+                                                                                   "displayName":  "prompt",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "canBeUsedToMatch":  true,
+                                                                                   "type":  "string",
+                                                                                   "removed":  false
+                                                                               },
+                                                                               {
+                                                                                   "id":  "size",
+                                                                                   "displayName":  "size",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "canBeUsedToMatch":  true,
+                                                                                   "type":  "string",
+                                                                                   "removed":  false
+                                                                               }
+                                                                           ],
+                                                                "attemptToConvertTypes":  false,
+                                                                "convertFieldsToString":  true
+                                                            },
+                                         "options":  {
+                                                         "waitForSubWorkflow":  true
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.4,
+                      "position":  [
+                                       -176,
+                                       -16
+                                   ],
+                      "id":  "25805f74-6276-48e1-819f-7cd656027818",
+                      "name":  "Generate Image"
+                  },
+                  {
+                      "parameters":  {
+                                         "options":  {
+                                                         "responseCode":  202
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.5,
+                      "position":  [
+                                       48,
+                                       -16
+                                   ],
+                      "id":  "684872ae-d34c-4a5f-9d3a-5034ca9c0988",
+                      "name":  "Image Response"
+                  }
+              ],
+    "connections":  {
+                        "Webhook":  {
+                                        "main":  [
+                                                     [
+                                                         {
+                                                             "node":  "Prepare Image Request",
+                                                             "type":  "main",
+                                                             "index":  0
+                                                         }
+                                                     ]
+                                                 ]
+                                    },
+                        "Prepare Image Request":  {
+                                                      "main":  [
+                                                                   [
+                                                                       {
+                                                                           "node":  "Generate Image",
+                                                                           "type":  "main",
+                                                                           "index":  0
+                                                                       }
+                                                                   ]
+                                                               ]
+                                                  },
+                        "Generate Image":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "Image Response",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "binaryMode":  "separate"
+                 },
+    "nodeGroups":  [
+
+                   ],
+    "versionId":  "276a9bb0-55e0-4b79-b9ee-c800f4559e78",
+    "activeVersionId":  "276a9bb0-55e0-4b79-b9ee-c800f4559e78",
+    "versionCounter":  25,
+    "triggerCount":  1,
+    "sourceWorkflowId":  null,
+    "tags":  [
+
+             ],
+    "versionMetadata":  {
+                            "name":  "Version 276a9bb0",
+                            "description":  ""
+                        }
+}

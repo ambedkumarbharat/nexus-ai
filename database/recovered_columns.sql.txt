@@ -1,0 +1,135 @@
+-- PARTIAL RECOVERY: NOT A MIGRATION. DO NOT EXECUTE.
+-- Source: 100-row Supabase metadata CSV (97 columns, 3 constraints).
+-- Missing: most constraints, indexes, function bodies, RLS, ACLs, sequence details.
+-- Type schema qualification for vector inferred from separate extension inventory.
+-- Chat history sequence definition not recovered; placeholder below is commentary only.
+-- The recovered column default refers to public.nexus_chat_history_id_seq.
+-- Create and configure the actual sequence only after full metadata recovery.
+
+CREATE TABLE public."image_jobs" (
+    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "user_id" text NOT NULL,
+    "session_id" text NOT NULL,
+    "turn_id" uuid NOT NULL,
+    "provider" text DEFAULT 'xkiro'::text NOT NULL,
+    "provider_job_id" text NOT NULL,
+    "model" text NOT NULL,
+    "prompt" text NOT NULL,
+    "size" text DEFAULT '1024x1024'::text NOT NULL,
+    "status" text DEFAULT 'processing'::text NOT NULL,
+    "image_url" text,
+    "error_message" text,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "completed_at" timestamp with time zone
+);
+
+CREATE TABLE public."model_catalog" (
+    "provider" text NOT NULL,
+    "models" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE public."nexus_chat_history" (
+    "id" integer DEFAULT nextval('nexus_chat_history_id_seq'::regclass) NOT NULL,
+    "session_id" character varying(255) NOT NULL,
+    "message" jsonb NOT NULL
+);
+
+CREATE TABLE public."nexus_document_chunks" (
+    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "document_id" uuid NOT NULL,
+    "chunk_index" integer NOT NULL,
+    "content" text NOT NULL,
+    "character_count" integer NOT NULL,
+    "metadata" jsonb DEFAULT '{}'::jsonb NOT NULL,
+    "embedding" extensions.vector(1024),
+    "embedding_model" text,
+    "embedded_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "start_offset" integer,
+    "end_offset" integer
+);
+
+CREATE TABLE public."nexus_documents" (
+    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "user_id" text NOT NULL,
+    "session_id" text NOT NULL,
+    "file_name" text NOT NULL,
+    "file_extension" text NOT NULL,
+    "mime_type" text NOT NULL,
+    "size_bytes" integer NOT NULL,
+    "content" text NOT NULL,
+    "character_count" integer NOT NULL,
+    "word_count" integer NOT NULL,
+    "page_count" integer,
+    "scanner" text NOT NULL,
+    "security_scan" text NOT NULL,
+    "content_trust" text DEFAULT 'UNTRUSTED'::text NOT NULL,
+    "status" text DEFAULT 'STORED'::text NOT NULL,
+    "scanned_at" timestamp with time zone NOT NULL,
+    "extracted_at" timestamp with time zone NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE public."nexus_embedding_jobs" (
+    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "document_id" uuid NOT NULL,
+    "model" text DEFAULT 'Qwen/Qwen3-Embedding-0.6B'::text NOT NULL,
+    "status" text DEFAULT 'PENDING'::text NOT NULL,
+    "total_chunks" integer NOT NULL,
+    "processed_chunks" integer DEFAULT 0 NOT NULL,
+    "attempts" integer DEFAULT 0 NOT NULL,
+    "max_attempts" integer DEFAULT 3 NOT NULL,
+    "worker_id" text,
+    "lease_expires_at" timestamp with time zone,
+    "error_message" text,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "completed_at" timestamp with time zone
+);
+
+CREATE TABLE public."research_jobs" (
+    "request_id" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "user_id" text NOT NULL,
+    "session_id" text NOT NULL,
+    "question" text NOT NULL,
+    "status" text DEFAULT 'RUNNING'::text NOT NULL,
+    "stage" text DEFAULT 'PLANNING'::text NOT NULL,
+    "report_id" uuid,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    "completed_at" timestamp with time zone,
+    "execution_id" text,
+    "error_message" text,
+    "failed_node" text,
+    "failed_stage" text
+);
+
+CREATE TABLE public."research_reports" (
+    "id" uuid DEFAULT gen_random_uuid() NOT NULL,
+    "user_id" text NOT NULL,
+    "session_id" text NOT NULL,
+    "question" text NOT NULL,
+    "title" text NOT NULL,
+    "model" text NOT NULL,
+    "answer" text NOT NULL,
+    "sources" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "research_stats" jsonb DEFAULT '{}'::jsonb NOT NULL,
+    "remaining_research_gaps" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE public."user_memories" (
+    "id" bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+    "user_id" text NOT NULL,
+    "memory_key" text NOT NULL,
+    "memory_value" text NOT NULL,
+    "category" text DEFAULT 'general'::text,
+    "created_at" timestamp with time zone DEFAULT now(),
+    "updated_at" timestamp with time zone DEFAULT now()
+);
+
+ALTER TABLE public."image_jobs" ADD CONSTRAINT "image_jobs_pkey" PRIMARY KEY (id);
+ALTER TABLE public."image_jobs" ADD CONSTRAINT "image_jobs_provider_job_id_key" UNIQUE (provider_job_id);
+ALTER TABLE public."image_jobs" ADD CONSTRAINT "image_jobs_status_check" CHECK ((status = ANY (ARRAY['processing'::text, 'succeeded'::text, 'failed'::text, 'blocked'::text])));

@@ -1,0 +1,74 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+coverage/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Credentials and secrets
+credentials/
+secrets/
+credentials.json
+*credentials*.json
+*secret*.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+
+# n8n private data
+.n8n/
+n8n-data/
+binaryData/
+database.sqlite*
+*.sqlite
+*.sqlite3
+
+# Private backups
+backups/
+raw_exports/
+*.dump
+*.bak
+*.zip
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Logs and temporary files
+*.log
+*.tmp
+.cache/
+
+# Private user data
+uploads/
+user_documents/
+chat_history/
+embedding_test.json
+
+# IDE and system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+# Private API test files
+/final-stream.txt
+/final-test.json
+/research-stream.txt
+/research-test.json
+/stream-test.json
+
+
+
+# Old frontend source backups
+/frontend/src_backup_*/

@@ -1,0 +1,22 @@
+/* Scoped additions: preserve existing Nexus AI theme and chat styles. */
+.composer form.nexus-composer-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 12px;
+}
+.nexus-composer-form > textarea { grid-column: 1 / -1; width: 100%; box-sizing: border-box; }
+.nexus-mode-selector { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.nexus-mode-selector .nexus-mode-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  border: 1px solid #dfe4d5; background: transparent; color: #596b3e;
+  border-radius: 20px; font-size: 12px; font-weight: 500; padding: 7px 11px;
+  cursor: pointer; white-space: nowrap;
+}
+.nexus-mode-selector .nexus-mode-button.selected { background: #dfe4d5; border-color: #a6b395; }
+.nexus-mode-selector .nexus-mode-button:hover:not(:disabled) { background: #efefe6; }
+.nexus-mode-selector .nexus-mode-button:disabled { opacity: .6; cursor: not-allowed; }
+.nexus-mode-selector .nexus-mode-button:focus-visible { outline: 2px solid #596b3e; outline-offset: 2px; }
+.nexus-research-model { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border: 1px solid #dfe4d5; border-radius: 10px; color: #596b3e; font-size: 12px; background: #fbfaf7; }
+.nexus-research-model svg { flex-shrink: 0; }
+@media (max-width: 480px) { .nexus-research-model { font-size: 10px; padding: 6px; } .nexus-mode-selector .nexus-mode-button { padding: 6px 8px; } }

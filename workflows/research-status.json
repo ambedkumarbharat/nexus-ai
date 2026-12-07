@@ -1,0 +1,105 @@
+﻿{
+    "updatedAt":  "2026-12-04T10:08:57.864Z",
+    "createdAt":  "2026-12-04T10:06:27.624Z",
+    "id":  "7lRRnWN24opGBy6e",
+    "name":  "Nexus AI - Research Status",
+    "description":  null,
+    "active":  false,
+    "isArchived":  false,
+    "nodes":  [
+                  {
+                      "parameters":  {
+                                         "httpMethod":  "POST",
+                                         "path":  "nexus/research/status",
+                                         "responseMode":  "responseNode",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.webhook",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       0,
+                                       0
+                                   ],
+                      "id":  "a1bc7f75-331b-4e34-a00b-6145ccadc81a",
+                      "name":  "Webhook",
+                      "webhookId":  "ac269483-e10f-4852-8c99-36f2aaccf7cc"
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "executeQuery",
+                                         "query":  "SELECT\n\n    job.request_id IS NOT NULL AS success,\n\n    job.request_id,\n\n    job.status,\n\n    job.stage,\n\n    job.report_id,\n\n    job.created_at,\n\n    job.updated_at,\n\n    job.completed_at\n\nFROM (SELECT 1) AS input\n\nLEFT JOIN public.research_jobs AS job\n\nON job.request_id::text = $1\n\nAND job.user_id = $2\n\nAND job.session_id = $3;",
+                                         "options":  {
+                                                         "queryReplacement":  "={{ [\n  $json.body.request_id ?? \"\",\n  $json.body.user_id ?? \"\",\n  $json.body.session_id ?? \"\"\n] }}"
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.9,
+                      "position":  [
+                                       224,
+                                       0
+                                   ],
+                      "id":  "0f7616f9-3d21-4833-b611-ea591252de71",
+                      "name":  "Get Research Status"
+                  },
+                  {
+                      "parameters":  {
+                                         "options":  {
+                                                         "responseCode":  200
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.5,
+                      "position":  [
+                                       448,
+                                       0
+                                   ],
+                      "id":  "362d9908-7177-47a5-95f8-7a15181a7a03",
+                      "name":  "Respond to Webhook"
+                  }
+              ],
+    "connections":  {
+                        "Webhook":  {
+                                        "main":  [
+                                                     [
+                                                         {
+                                                             "node":  "Get Research Status",
+                                                             "type":  "main",
+                                                             "index":  0
+                                                         }
+                                                     ]
+                                                 ]
+                                    },
+                        "Get Research Status":  {
+                                                    "main":  [
+                                                                 [
+                                                                     {
+                                                                         "node":  "Respond to Webhook",
+                                                                         "type":  "main",
+                                                                         "index":  0
+                                                                     }
+                                                                 ]
+                                                             ]
+                                                }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "binaryMode":  "separate"
+                 },
+    "nodeGroups":  [
+
+                   ],
+    "versionId":  "25bc11f4-f7f9-4386-9dbc-ff58bfec6233",
+    "activeVersionId":  "25bc11f4-f7f9-4386-9dbc-ff58bfec6233",
+    "versionCounter":  13,
+    "triggerCount":  1,
+    "sourceWorkflowId":  null,
+    "tags":  [
+
+             ],
+    "versionMetadata":  {
+                            "name":  "Version 25bc11f4",
+                            "description":  ""
+                        }
+}

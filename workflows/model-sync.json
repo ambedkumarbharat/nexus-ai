@@ -1,0 +1,160 @@
+﻿{
+    "updatedAt":  "2026-12-03T08:54:41.137Z",
+    "createdAt":  "2026-12-03T08:41:24.331Z",
+    "id":  "jrYM3RVybUP15Wr8",
+    "name":  "Nexus AI - Model Sync",
+    "description":  null,
+    "active":  false,
+    "isArchived":  false,
+    "nodes":  [
+                  {
+                      "parameters":  {
+
+                                     },
+                      "type":  "n8n-nodes-base.manualTrigger",
+                      "typeVersion":  1,
+                      "position":  [
+                                       -416,
+                                       64
+                                   ],
+                      "id":  "8e5f21a0-d0e9-4d18-b815-a274a191ec0b",
+                      "name":  "When clicking â€˜Execute workflowâ€™"
+                  },
+                  {
+                      "parameters":  {
+                                         "rule":  {
+                                                      "interval":  [
+                                                                       {
+                                                                           "field":  "minutes",
+                                                                           "minutesInterval":  15
+                                                                       }
+                                                                   ]
+                                                  }
+                                     },
+                      "type":  "n8n-nodes-base.scheduleTrigger",
+                      "typeVersion":  1.4,
+                      "position":  [
+                                       -416,
+                                       -176
+                                   ],
+                      "id":  "b43441e7-f88b-42c1-9a3e-f136683a774f",
+                      "name":  "Schedule Trigger"
+                  },
+                  {
+                      "parameters":  {
+                                         "url":  "https://api.xkiro.com/v1/models?modality=chat",
+                                         "options":  {
+                                                         "response":  {
+                                                                          "response":  {
+                                                                                           "responseFormat":  "json"
+                                                                                       }
+                                                                      },
+                                                         "timeout":  15000
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.httpRequest",
+                      "typeVersion":  4.5,
+                      "position":  [
+                                       -240,
+                                       -64
+                                   ],
+                      "id":  "9551ebd1-fe56-498b-977e-8468ea99f714",
+                      "name":  "Fetch xKiro Models"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "const data = $input.first().json.data;\n\nif (!Array.isArray(data)) {\n  throw new Error(\"Invalid xKiro model catalogue\");\n}\n\nconst models = data\n  .filter(model =\u003e\n    typeof model.id === \"string\" \u0026\u0026\n    model.access_tier === \"free\" \u0026\u0026\n    model.pricing?.input === 0 \u0026\u0026\n    model.pricing?.output === 0 \u0026\u0026\n    Number(model.pricing?.cache_read ?? 0) === 0 \u0026\u0026\n    Number(model.pricing?.cache_write ?? 0) === 0\n  )\n  .map(model =\u003e ({\n    id: model.id,\n    name: model.display_name || model.id,\n    provider: \"xkiro\",\n    vendor: model.owned_by || model.id.split(\"/\")[0],\n    context_length: model.context_length ?? null,\n    supports_tools: model.capabilities?.tools === true,\n    supports_reasoning: model.capabilities?.reasoning === true,\n    supports_vision: model.capabilities?.vision === true,\n    free: true\n  }))\n  .sort((a, b) =\u003e a.name.localeCompare(b.name));\n\nreturn [{\n  json: {\n    provider: \"xkiro\",\n    total_models: models.length,\n    models: models\n  }\n}];"
+                                     },
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       -16,
+                                       -64
+                                   ],
+                      "id":  "84fe98fc-5cfb-4be9-b3de-1b927a1bc88d",
+                      "name":  "Filter Free Models"
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "executeQuery",
+                                         "query":  "INSERT INTO public.model_catalog (\n    provider,\n    models,\n    updated_at\n)\nVALUES (\u0027xkiro\u0027, $1::jsonb, NOW())\n\nON CONFLICT (provider)\nDO UPDATE SET\n    models = EXCLUDED.models,\n    updated_at = NOW()\n\nRETURNING\n    provider,\n    jsonb_array_length(models) AS total_models,\n    updated_at;",
+                                         "options":  {
+                                                         "queryReplacement":  "={{ [JSON.stringify($json.models)] }}"
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.9,
+                      "position":  [
+                                       208,
+                                       -64
+                                   ],
+                      "id":  "e5473865-85c0-4bea-ba16-cbdd34cca2c2",
+                      "name":  "Execute a SQL query"
+                  }
+              ],
+    "connections":  {
+                        "When clicking â€˜Execute workflowâ€™":  {
+                                                                     "main":  [
+                                                                                  [
+                                                                                      {
+                                                                                          "node":  "Fetch xKiro Models",
+                                                                                          "type":  "main",
+                                                                                          "index":  0
+                                                                                      }
+                                                                                  ]
+                                                                              ]
+                                                                 },
+                        "Schedule Trigger":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "Fetch xKiro Models",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             },
+                        "Fetch xKiro Models":  {
+                                                   "main":  [
+                                                                [
+                                                                    {
+                                                                        "node":  "Filter Free Models",
+                                                                        "type":  "main",
+                                                                        "index":  0
+                                                                    }
+                                                                ]
+                                                            ]
+                                               },
+                        "Filter Free Models":  {
+                                                   "main":  [
+                                                                [
+                                                                    {
+                                                                        "node":  "Execute a SQL query",
+                                                                        "type":  "main",
+                                                                        "index":  0
+                                                                    }
+                                                                ]
+                                                            ]
+                                               }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "binaryMode":  "separate"
+                 },
+    "nodeGroups":  [
+
+                   ],
+    "versionId":  "6706cfb3-b749-4faf-8d07-65b8b19b484e",
+    "activeVersionId":  "6706cfb3-b749-4faf-8d07-65b8b19b484e",
+    "versionCounter":  30,
+    "triggerCount":  1,
+    "sourceWorkflowId":  null,
+    "tags":  [
+
+             ],
+    "versionMetadata":  {
+                            "name":  "Version 6706cfb3",
+                            "description":  ""
+                        }
+}

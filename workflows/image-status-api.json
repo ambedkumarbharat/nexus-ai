@@ -1,0 +1,359 @@
+﻿{
+    "updatedAt":  "2026-12-05T10:02:28.958Z",
+    "createdAt":  "2026-12-05T09:39:40.683Z",
+    "id":  "GjxzZgmJUv2UdNpU",
+    "name":  "Nexus AI - Image Status API",
+    "description":  null,
+    "active":  false,
+    "isArchived":  false,
+    "nodes":  [
+                  {
+                      "parameters":  {
+                                         "httpMethod":  "POST",
+                                         "path":  "nexus/images/status",
+                                         "responseMode":  "responseNode",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.webhook",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       -512,
+                                       -32
+                                   ],
+                      "id":  "914b740d-1a15-451f-a747-9b2e61ceba02",
+                      "name":  "Webhook",
+                      "webhookId":  "d530715b-5f25-4d58-8a4d-046158a20eb5"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "const body = $input.first().json.body ?? {};\n\nfunction fail(message) {\n  return [{\n    json: {\n      success: false,\n      status_code: 400,\n      error: message\n    }\n  }];\n}\n\nfor (const field of [\"user_id\", \"session_id\", \"turn_id\"]) {\n  if (\n    typeof body[field] !== \"string\" ||\n    !body[field].trim()\n  ) {\n    return fail(`${field} is required`);\n  }\n}\n\nconst uuidPattern =\n  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;\n\nif (!uuidPattern.test(body.turn_id.trim())) {\n  return fail(\"Invalid turn_id\");\n}\n\nreturn [{\n  json: {\n    user_id: body.user_id.trim(),\n    session_id: body.session_id.trim(),\n    turn_id: body.turn_id.trim()\n  }\n}];"
+                                     },
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       -288,
+                                       -32
+                                   ],
+                      "id":  "529f08d7-6285-4190-9625-79db98c299c2",
+                      "name":  "Prepare Status Request"
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "executeQuery",
+                                         "query":  "SELECT\n    id AS job_id,\n    user_id,\n    session_id,\n    turn_id,\n    provider,\n    provider_job_id,\n    model,\n    prompt,\n    size,\n    status,\n    image_url,\n    error_message,\n    created_at,\n    updated_at,\n    completed_at\nFROM public.image_jobs\nWHERE user_id = $1::text\n  AND session_id = $2::text\n  AND turn_id = $3::uuid\nORDER BY created_at DESC\nLIMIT 1;",
+                                         "options":  {
+                                                         "queryReplacement":  "={{ [   $json.user_id,   $json.session_id,   $json.turn_id ] }}"
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.9,
+                      "position":  [
+                                       -64,
+                                       -32
+                                   ],
+                      "id":  "a25f8fe4-7a78-4353-96d8-e7c5a5eef886",
+                      "name":  "Get Image Job"
+                  },
+                  {
+                      "parameters":  {
+                                         "respondWith":  "json",
+                                         "responseBody":  "{\n  \"success\": false,\n  \"status_code\": 404,\n  \"error\": \"Image job not found\"\n}",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.5,
+                      "position":  [
+                                       384,
+                                       80
+                                   ],
+                      "id":  "5f7a854f-427f-4460-9477-0bbc3b4f1fdb",
+                      "name":  "Not Found Response"
+                  },
+                  {
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  4
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "00b3077b-7025-4e1a-bb06-ac4e47754162",
+                                                                                   "leftValue":  "={{ !!$json.job_id }}",
+                                                                                   "rightValue":  "",
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "true",
+                                                                                                    "singleValue":  true
+                                                                                                }
+                                                                               }
+                                                                           ],
+                                                            "combinator":  "and"
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       80,
+                                       -32
+                                   ],
+                      "id":  "53bcb2f7-95d5-4369-9e76-39922bfc0148",
+                      "name":  "Check Job Exists"
+                  },
+                  {
+                      "parameters":  {
+                                         "url":  "={{ \"https://api.xkiro.com/v1/images/generations/\" + $json.provider_job_id }}",
+                                         "authentication":  "genericCredentialType",
+                                         "genericAuthType":  "httpHeaderAuth",
+                                         "options":  {
+                                                         "timeout":  60000
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.httpRequest",
+                      "typeVersion":  4.5,
+                      "position":  [
+                                       560,
+                                       -96
+                                   ],
+                      "id":  "d84a1c68-a811-4c04-bf53-0544e5104f11",
+                      "name":  "xKiro Get Image Status"
+                  },
+                  {
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  4
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "c5048a00-bfe9-4d3b-a039-8a02d78c03c8",
+                                                                                   "leftValue":  "={{ $json.status === \"processing\" }}",
+                                                                                   "rightValue":  "",
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "true",
+                                                                                                    "singleValue":  true
+                                                                                                }
+                                                                               }
+                                                                           ],
+                                                            "combinator":  "and"
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       304,
+                                       -80
+                                   ],
+                      "id":  "08f8c1bd-2ff7-411b-8ed0-d2eb66461976",
+                      "name":  "Check Processing"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "const provider = $input.first().json;\nconst original = $(\u0027Get Image Job\u0027).first().json;\n\nconst validStatuses = [\n  \"processing\",\n  \"succeeded\",\n  \"failed\",\n  \"blocked\"\n];\n\nif (\n  typeof provider.status !== \"string\" ||\n  !validStatuses.includes(provider.status)\n) {\n  throw new Error(\"Invalid provider image status\");\n}\n\nlet imageUrl = null;\n\nif (provider.status === \"succeeded\") {\n  imageUrl = provider.data?.[0]?.url ?? null;\n\n  if (\n    !imageUrl ||\n    typeof imageUrl !== \"string\" ||\n    !imageUrl.startsWith(\"http\")\n  ) {\n    throw new Error(\"Generated image URL missing\");\n  }\n}\n\nreturn [{\n  json: {\n    job_id: original.job_id,\n    provider_job_id: original.provider_job_id,\n    user_id: original.user_id,\n    session_id: original.session_id,\n    turn_id: original.turn_id,\n    model: original.model,\n    prompt: original.prompt,\n    size: original.size,\n    status: provider.status,\n    image_url: imageUrl,\n    error_message: provider.error?.message ?? null\n  }\n}];"
+                                     },
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       736,
+                                       -96
+                                   ],
+                      "id":  "e96bc862-9b6d-487b-bc71-6fe7ecd53307",
+                      "name":  "Normalize Provider Status"
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "executeQuery",
+                                         "query":  "UPDATE public.image_jobs\nSET\n    status = $2::text,\n    image_url = $3::text,\n    error_message = $4::text,\n    updated_at = NOW(),\n    completed_at = CASE\n        WHEN $2::text = \u0027processing\u0027\n        THEN completed_at\n        ELSE NOW()\n    END\nWHERE id = $1::uuid\nRETURNING\n    TRUE AS success,\n    id AS job_id,\n    provider_job_id,\n    turn_id,\n    status,\n    model,\n    image_url,\n    error_message,\n    created_at,\n    updated_at,\n    completed_at;",
+                                         "options":  {
+                                                         "queryReplacement":  "={{ [   $json.job_id,   $json.status,   $json.image_url,   $json.error_message ] }}"
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.9,
+                      "position":  [
+                                       896,
+                                       -96
+                                   ],
+                      "id":  "e215c85c-f4f5-4dd8-aae1-a872019f85e8",
+                      "name":  "Update Image Job"
+                  },
+                  {
+                      "parameters":  {
+                                         "options":  {
+                                                         "responseCode":  200
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.5,
+                      "position":  [
+                                       704,
+                                       96
+                                   ],
+                      "id":  "64be0c82-5d79-4831-b2f7-e32ad7eee6f1",
+                      "name":  "Final Image Response"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "const row = $input.first().json;\n\nreturn [{\n  json: {\n    success: true,\n    job_id: row.job_id,\n    provider_job_id: row.provider_job_id,\n    turn_id: row.turn_id,\n    status: row.status,\n    model: row.model,\n    image_url: row.image_url,\n    error_message: row.error_message,\n    created_at: row.created_at,\n    updated_at: row.updated_at,\n    completed_at: row.completed_at\n  }\n}];"
+                                     },
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       1072,
+                                       -96
+                                   ],
+                      "id":  "38c74557-0b93-4193-a3b5-e021488ffdc2",
+                      "name":  "Format Stored Image Response"
+                  }
+              ],
+    "connections":  {
+                        "Webhook":  {
+                                        "main":  [
+                                                     [
+                                                         {
+                                                             "node":  "Prepare Status Request",
+                                                             "type":  "main",
+                                                             "index":  0
+                                                         }
+                                                     ]
+                                                 ]
+                                    },
+                        "Prepare Status Request":  {
+                                                       "main":  [
+                                                                    [
+                                                                        {
+                                                                            "node":  "Get Image Job",
+                                                                            "type":  "main",
+                                                                            "index":  0
+                                                                        }
+                                                                    ]
+                                                                ]
+                                                   },
+                        "Get Image Job":  {
+                                              "main":  [
+                                                           [
+                                                               {
+                                                                   "node":  "Check Job Exists",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ]
+                                                       ]
+                                          },
+                        "Check Job Exists":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "Check Processing",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ],
+                                                              [
+                                                                  {
+                                                                      "node":  "Not Found Response",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             },
+                        "Check Processing":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "xKiro Get Image Status",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ],
+                                                              [
+                                                                  {
+                                                                      "node":  "Final Image Response",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             },
+                        "xKiro Get Image Status":  {
+                                                       "main":  [
+                                                                    [
+                                                                        {
+                                                                            "node":  "Normalize Provider Status",
+                                                                            "type":  "main",
+                                                                            "index":  0
+                                                                        }
+                                                                    ]
+                                                                ]
+                                                   },
+                        "Normalize Provider Status":  {
+                                                          "main":  [
+                                                                       [
+                                                                           {
+                                                                               "node":  "Update Image Job",
+                                                                               "type":  "main",
+                                                                               "index":  0
+                                                                           }
+                                                                       ]
+                                                                   ]
+                                                      },
+                        "Update Image Job":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "Format Stored Image Response",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             },
+                        "Format Stored Image Response":  {
+                                                             "main":  [
+                                                                          [
+                                                                              {
+                                                                                  "node":  "Final Image Response",
+                                                                                  "type":  "main",
+                                                                                  "index":  0
+                                                                              }
+                                                                          ]
+                                                                      ]
+                                                         }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "binaryMode":  "separate"
+                 },
+    "nodeGroups":  [
+
+                   ],
+    "versionId":  "43c1c457-5573-4f80-a431-b13fbc741172",
+    "activeVersionId":  "43c1c457-5573-4f80-a431-b13fbc741172",
+    "versionCounter":  68,
+    "triggerCount":  1,
+    "sourceWorkflowId":  null,
+    "tags":  [
+
+             ],
+    "versionMetadata":  {
+                            "name":  "Version 43c1c457",
+                            "description":  ""
+                        }
+}

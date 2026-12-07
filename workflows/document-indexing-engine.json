@@ -1,0 +1,125 @@
+﻿{
+    "updatedAt":  "2026-12-07T08:24:04.072Z",
+    "createdAt":  "2026-12-07T08:18:16.134Z",
+    "id":  "4U7hPNDrvJGWkQfg",
+    "name":  "Nexus AI - Document Indexing Engine",
+    "description":  null,
+    "active":  false,
+    "isArchived":  false,
+    "nodes":  [
+                  {
+                      "parameters":  {
+
+                                     },
+                      "type":  "n8n-nodes-base.manualTrigger",
+                      "typeVersion":  1,
+                      "position":  [
+                                       -480,
+                                       -64
+                                   ],
+                      "id":  "63550dc9-5437-4a1a-bbbe-e3a308c7c3f1",
+                      "name":  "When clicking â€˜Execute workflowâ€™"
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "executeQuery",
+                                         "query":  "SELECT\n    id AS document_id,\n    user_id,\n    session_id,\n    file_name,\n    file_extension,\n    content,\n    character_count,\n    content_trust\nFROM public.nexus_documents\nWHERE id = $1::uuid\n  AND user_id = $2\n  AND session_id = $3\n  AND status = \u0027STORED\u0027\n  AND security_scan = \u0027CLEAN\u0027\n  AND content_trust = \u0027UNTRUSTED\u0027;",
+                                         "options":  {
+                                                         "queryReplacement":  "={{ [   \"7f40ecd2-69b7-4155-8e27-cca3e7413744\",   \"user-001\",   \"session-001\" ] }}"
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.9,
+                      "position":  [
+                                       -256,
+                                       -64
+                                   ],
+                      "id":  "3e546ec8-d2ce-40b5-8ac7-ef257d81ccbf",
+                      "name":  "Load Stored Document"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "\nconst {\n  RecursiveCharacterTextSplitter\n} = require(\"@langchain/textsplitters\");\n\nconst input = $input.first().json;\n\nconst CHUNK_SIZE = 1000;\nconst CHUNK_OVERLAP = 200;\n\nif (\n  !input.document_id ||\n  typeof input.content !== \"string\" ||\n  !input.content.trim() ||\n  input.content_trust !== \"UNTRUSTED\"\n) {\n  throw new Error(\"Invalid document\");\n}\n\nconst splitter = new RecursiveCharacterTextSplitter({\n  chunkSize: CHUNK_SIZE,\n  chunkOverlap: CHUNK_OVERLAP,\n  separators: [\"\\n\\n\", \"\\n\", \" \", \"\"],\n  keepSeparator: true\n});\n\nconst chunks = await splitter.splitText(\n  input.content\n);\n\nif (!chunks.length) {\n  throw new Error(\"No chunks generated\");\n}\n\nconst formattedChunks = chunks.map(\n  (content, index) =\u003e {\n\n    const characterCount = Array.from(content).length;\n\n    if (\n      !content.trim() ||\n      characterCount \u003e CHUNK_SIZE\n    ) {\n      throw new Error(\"Invalid chunk generated\");\n    }\n\n    return {\n      chunk_index: index,\n      content,\n      character_count: characterCount,\n\n      metadata: {\n        document_id: input.document_id,\n        user_id: input.user_id,\n        session_id: input.session_id,\n        file_name: input.file_name,\n        file_extension: input.file_extension,\n        content_trust: \"UNTRUSTED\",\n        splitter: \"recursive_character\",\n        chunk_size: CHUNK_SIZE,\n        chunk_overlap: CHUNK_OVERLAP\n      }\n    };\n  }\n);\n\nreturn [{\n  json: {\n    success: true,\n\n    document_id: input.document_id,\n    user_id: input.user_id,\n    session_id: input.session_id,\n    file_name: input.file_name,\n\n    splitter: \"RecursiveCharacterTextSplitter\",\n\n    chunk_size: CHUNK_SIZE,\n    chunk_overlap: CHUNK_OVERLAP,\n\n    total_chunks: formattedChunks.length,\n\n    chunks: formattedChunks,\n\n    status: \"CHUNKED\"\n  }\n}];\n"
+                                     },
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       -32,
+                                       -64
+                                   ],
+                      "id":  "0f333856-c083-4037-a189-9dd3e6036990",
+                      "name":  "Recursive Text Splitter"
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "executeQuery",
+                                         "query":  "SELECT public.nexus_queue_document_index(\n    $1::jsonb\n) AS result;",
+                                         "options":  {
+                                                         "queryReplacement":  "={{ [JSON.stringify($json)] }}"
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.9,
+                      "position":  [
+                                       192,
+                                       -64
+                                   ],
+                      "id":  "17925e50-82e7-463a-acf3-1c7d4fe28607",
+                      "name":  "Save Chunks \u0026 Queue Job"
+                  }
+              ],
+    "connections":  {
+                        "When clicking â€˜Execute workflowâ€™":  {
+                                                                     "main":  [
+                                                                                  [
+                                                                                      {
+                                                                                          "node":  "Load Stored Document",
+                                                                                          "type":  "main",
+                                                                                          "index":  0
+                                                                                      }
+                                                                                  ]
+                                                                              ]
+                                                                 },
+                        "Load Stored Document":  {
+                                                     "main":  [
+                                                                  [
+                                                                      {
+                                                                          "node":  "Recursive Text Splitter",
+                                                                          "type":  "main",
+                                                                          "index":  0
+                                                                      }
+                                                                  ]
+                                                              ]
+                                                 },
+                        "Recursive Text Splitter":  {
+                                                        "main":  [
+                                                                     [
+                                                                         {
+                                                                             "node":  "Save Chunks \u0026 Queue Job",
+                                                                             "type":  "main",
+                                                                             "index":  0
+                                                                         }
+                                                                     ]
+                                                                 ]
+                                                    }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "binaryMode":  "separate"
+                 },
+    "nodeGroups":  [
+
+                   ],
+    "versionId":  "7ec23021-0aea-47a5-a4c3-12c3d1291435",
+    "activeVersionId":  null,
+    "versionCounter":  16,
+    "triggerCount":  0,
+    "sourceWorkflowId":  null,
+    "tags":  [
+
+             ],
+    "versionMetadata":  {
+                            "name":  null,
+                            "description":  null
+                        }
+}

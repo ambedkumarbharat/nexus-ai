@@ -1,0 +1,89 @@
+/* Nexus AI — compact olive and white model picker */
+.nms {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(240px, 65%);
+  z-index: 60;
+  font-family: Inter, system-ui, sans-serif;
+}
+#root .header .nms-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 11px;
+  border: 1px solid #d9dcd1;
+  border-radius: 9px;
+  background: #fff;
+  color: #30352a;
+  font-size: 13px;
+  font-weight: 550;
+  text-align: left;
+  box-shadow: none;
+}
+.nms-trigger-label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nms-chevron { flex-shrink: 0; color: #596b3e; transition: transform .15s; }
+.nms-chevron.nms-up { transform: rotate(180deg); }
+.nms-popup {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: auto;
+  width: min(290px, calc(100vw - 32px));
+  max-height: min(340px, calc(100dvh - 110px));
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid #d9dcd1;
+  border-radius: 12px;
+  box-shadow: 0 8px 28px #30352a1a;
+  color: #30352a;
+  overflow: hidden;
+  z-index: 100;
+}
+.nms-top { display: flex; align-items: center; gap: 5px; flex-shrink: 0; padding: 3px 3px 7px; }
+.nms-search { display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; padding: 7px 8px; border: 1px solid #d9dcd1; border-radius: 7px; color: #596b3e; }
+.nms-search:focus-within { border-color: #879674; }
+.nms-search svg { flex-shrink: 0; }
+#root .header .nms-search input { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: #30352a; font-size: 12px; outline: none; box-shadow: none; }
+#root .header .nms-search input::placeholder { color: #686f60; }
+#root .header .nms-refresh { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #596b3e; }
+#root .header .nms-refresh:hover:not(:disabled) { background: #edf1e7; }
+.nms-scroll { min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c4cbb9 transparent; }
+#root .header .nms-option {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 9px;
+  margin: 1px 0;
+  background: #fff;
+  color: #30352a;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  text-align: left;
+  box-shadow: none;
+}
+#root .header .nms-option:hover { background: #f0f3e9; color: #30352a; }
+#root .header .nms-option.nms-selected { background: #e7ecde; border-color: #d4dcc8; color: #30352a; }
+.nms-description { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.nms-name { display: block; color: #30352a; font-size: 12.5px; font-weight: 550; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nms-context { color: #686f60; font-size: 11px; line-height: 1.3; }
+.nms-free { flex-shrink: 0; padding: 2px 5px; color: #465831; font-size: 10px; font-weight: 600; background: #eef2e8; border-radius: 4px; }
+.nms-check { flex-shrink: 0; color: #596b3e; }
+.nms-empty, .nms-error { margin: 0; padding: 10px; font-size: 12px; color: #686f60; overflow-wrap: anywhere; }
+.nms-error { color: #a23f36; max-height: 70px; overflow: auto; }
+.nms-spin { animation: nms-spin 1s linear infinite; }
+@keyframes nms-spin { to { transform: rotate(360deg); } }
+@media (max-width: 700px) {
+  .nms { max-width: 65%; }
+  .nms-popup { max-height: min(340px, calc(100dvh - 210px)); }
+}
+@media (prefers-reduced-motion: reduce) { .nms-spin { animation: none; } }

@@ -1,0 +1,73 @@
+﻿{
+    "updatedAt":  "2026-12-04T18:38:06.957Z",
+    "createdAt":  "2026-12-04T18:36:25.043Z",
+    "id":  "kbMuA5ark4tzQr9T",
+    "name":  "Nexus AI - Research Error Handler",
+    "description":  null,
+    "active":  false,
+    "isArchived":  false,
+    "nodes":  [
+                  {
+                      "parameters":  {
+
+                                     },
+                      "type":  "n8n-nodes-base.errorTrigger",
+                      "typeVersion":  1,
+                      "position":  [
+                                       0,
+                                       0
+                                   ],
+                      "id":  "fe5a21c2-a94b-461d-9ced-1120219927e0",
+                      "name":  "Error Trigger"
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "executeQuery",
+                                         "query":  "UPDATE public.research_jobs\n\nSET\n    status = \u0027FAILED\u0027,\n\n    failed_stage = stage,\n\n    stage = \u0027FAILED\u0027,\n\n    error_message = LEFT($2::text, 1000),\n\n    failed_node = LEFT($3::text, 250),\n\n    updated_at = NOW(),\n\n    completed_at = NOW()\n\nWHERE execution_id = $1::text\n\nAND status = \u0027RUNNING\u0027\n\nRETURNING\n    request_id,\n    status,\n    failed_stage,\n    failed_node,\n    completed_at;",
+                                         "options":  {
+                                                         "queryReplacement":  "={{ [\n    String($json.execution?.id ?? \"\"),\n    $json.execution?.error?.message\n        ?? \"Research execution failed\",\n    $json.execution?.lastNodeExecuted\n        ?? \"Unknown\"\n] }}"
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.9,
+                      "position":  [
+                                       224,
+                                       0
+                                   ],
+                      "id":  "6b0b775c-3f8f-439c-9c88-1e76bbd35a78",
+                      "name":  "Mark Research Failed"
+                  }
+              ],
+    "connections":  {
+                        "Error Trigger":  {
+                                              "main":  [
+                                                           [
+                                                               {
+                                                                   "node":  "Mark Research Failed",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ]
+                                                       ]
+                                          }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "binaryMode":  "separate"
+                 },
+    "nodeGroups":  [
+
+                   ],
+    "versionId":  "36636f6b-f281-4156-a07d-f0de562b866e",
+    "activeVersionId":  "36636f6b-f281-4156-a07d-f0de562b866e",
+    "versionCounter":  8,
+    "triggerCount":  0,
+    "sourceWorkflowId":  null,
+    "tags":  [
+
+             ],
+    "versionMetadata":  {
+                            "name":  "Version 36636f6b",
+                            "description":  ""
+                        }
+}

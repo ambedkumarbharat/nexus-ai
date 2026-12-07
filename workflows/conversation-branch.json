@@ -1,0 +1,129 @@
+﻿{
+    "updatedAt":  "2026-12-03T11:29:59.670Z",
+    "createdAt":  "2026-12-03T11:20:54.411Z",
+    "id":  "3GpiMSQEC9bhxgxw",
+    "name":  "Nexus AI - Conversation Branch",
+    "description":  null,
+    "active":  false,
+    "isArchived":  false,
+    "nodes":  [
+                  {
+                      "parameters":  {
+                                         "httpMethod":  "POST",
+                                         "path":  "nexus/chat/branch",
+                                         "responseMode":  "responseNode",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.webhook",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       -432,
+                                       -112
+                                   ],
+                      "id":  "43d6fe5b-1ce6-4b84-8cae-4adbe57aa1ae",
+                      "name":  "Webhook",
+                      "webhookId":  "5db5e7ae-a0c8-49fe-84a3-149d1ae67f8a"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "\nconst body = $input.first().json.body;\n\nif (!body || !Array.isArray(body.messages)) {\n  throw new Error(\"Invalid conversation messages\");\n}\n\nif (body.messages.length \u003e 100) {\n  throw new Error(\"Conversation history limit exceeded\");\n}\n\nconst messages = body.messages.map((message) =\u003e {\n\n  if (![\"user\", \"assistant\"].includes(message?.role)) {\n    throw new Error(\"Invalid message role\");\n  }\n\n  if (\n    typeof message.content !== \"string\" ||\n    !message.content.trim()\n  ) {\n    throw new Error(\"Invalid message content\");\n  }\n\n  return {\n    role: message.role,\n    content: message.content\n  };\n});\n\nif (JSON.stringify(messages).length \u003e 1000000) {\n  throw new Error(\"Conversation history is too large\");\n}\n\nreturn [{\n  json: {\n    messages\n  }\n}];\n"
+                                     },
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       -192,
+                                       -112
+                                   ],
+                      "id":  "75be471f-63b5-4b9b-b0fb-9184278dbe1e",
+                      "name":  "Validate Branch"
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "executeQuery",
+                                         "query":  "\nWITH branch AS MATERIALIZED (\n    SELECT gen_random_uuid()::text AS session_id\n),\n\nseeded AS (\n    INSERT INTO public.nexus_chat_history (\n        session_id,\n        message\n    )\n    SELECT\n        b.session_id,\n\n        jsonb_build_object(\n            \u0027type\u0027,\n            CASE\n                WHEN m.value-\u003e\u003e\u0027role\u0027 = \u0027user\u0027\n                THEN \u0027human\u0027\n                ELSE \u0027ai\u0027\n            END,\n\n            \u0027content\u0027,\n            m.value-\u003e\u003e\u0027content\u0027,\n\n            \u0027additional_kwargs\u0027,\n            \u0027{}\u0027::jsonb,\n\n            \u0027response_metadata\u0027,\n            \u0027{}\u0027::jsonb\n        )\n\n        ||\n\n        CASE\n            WHEN m.value-\u003e\u003e\u0027role\u0027 = \u0027assistant\u0027\n            THEN jsonb_build_object(\n                \u0027tool_calls\u0027, \u0027[]\u0027::jsonb,\n                \u0027invalid_tool_calls\u0027, \u0027[]\u0027::jsonb\n            )\n            ELSE \u0027{}\u0027::jsonb\n        END\n\n    FROM branch b\n\n    CROSS JOIN LATERAL\n        jsonb_array_elements($1::jsonb)\n        WITH ORDINALITY AS m(value, position)\n\n    ORDER BY m.position\n\n    RETURNING id\n)\n\nSELECT\n    true AS success,\n    b.session_id,\n\n    (\n        SELECT COUNT(*)::integer\n        FROM seeded\n    ) AS seeded_messages\n\nFROM branch b;\n",
+                                         "options":  {
+                                                         "queryReplacement":  "={{ [JSON.stringify($json.messages)] }}"
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.9,
+                      "position":  [
+                                       32,
+                                       -112
+                                   ],
+                      "id":  "a1391d73-1759-4e5f-9eef-c8ee2bc55152",
+                      "name":  "Create Branch"
+                  },
+                  {
+                      "parameters":  {
+                                         "options":  {
+                                                         "responseCode":  200
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.5,
+                      "position":  [
+                                       272,
+                                       -112
+                                   ],
+                      "id":  "700708b6-c1e0-495a-ad2b-794357f79e1c",
+                      "name":  "Respond to Webhook"
+                  }
+              ],
+    "connections":  {
+                        "Webhook":  {
+                                        "main":  [
+                                                     [
+                                                         {
+                                                             "node":  "Validate Branch",
+                                                             "type":  "main",
+                                                             "index":  0
+                                                         }
+                                                     ]
+                                                 ]
+                                    },
+                        "Validate Branch":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "Create Branch",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "Create Branch":  {
+                                              "main":  [
+                                                           [
+                                                               {
+                                                                   "node":  "Respond to Webhook",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ]
+                                                       ]
+                                          }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "binaryMode":  "separate"
+                 },
+    "nodeGroups":  [
+
+                   ],
+    "versionId":  "a9515c12-c70a-4111-bc00-d6e51a4d0d27",
+    "activeVersionId":  "a9515c12-c70a-4111-bc00-d6e51a4d0d27",
+    "versionCounter":  23,
+    "triggerCount":  1,
+    "sourceWorkflowId":  null,
+    "tags":  [
+
+             ],
+    "versionMetadata":  {
+                            "name":  "Version a9515c12",
+                            "description":  ""
+                        }
+}

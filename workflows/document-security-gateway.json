@@ -1,0 +1,434 @@
+﻿{
+    "updatedAt":  "2026-12-07T06:59:33.626Z",
+    "createdAt":  "2026-12-07T05:18:06.866Z",
+    "id":  "YZ8gj2PapkbhdL7F",
+    "name":  "Nexus AI - Document Security Gateway",
+    "description":  null,
+    "active":  false,
+    "isArchived":  false,
+    "nodes":  [
+                  {
+                      "parameters":  {
+                                         "httpMethod":  "POST",
+                                         "path":  "nexus/documents/upload",
+                                         "responseMode":  "responseNode",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.webhook",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       -528,
+                                       -48
+                                   ],
+                      "id":  "e6297739-98f0-47bb-bd15-c3244d14128f",
+                      "name":  "Webhook",
+                      "webhookId":  "d9cc4308-7b05-4a3f-b5d1-0623a0d9a387"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "\nconst item = $input.first();\nconst body = item.json.body ?? {};\nconst files = item.binary ?? {};\n\nconst MAX_FILE_SIZE = 10 * 1024 * 1024;\n\nconst allowedTypes = {\n  pdf: \"application/pdf\",\n  txt: \"text/plain\",\n  csv: \"text/csv\",\n  md: \"text/markdown\",\n  json: \"application/json\",\n  py: \"text/plain\",\n  js: \"text/plain\",\n  ts: \"text/plain\",\n  java: \"text/plain\"\n};\n\nfunction reject(message, code = 400) {\n  return [{\n    json: {\n      success: false,\n      status_code: code,\n      status: \"REJECTED\",\n      security_scan: \"NOT_SCANNED\",\n      error: message\n    }\n  }];\n}\n\n// 1. Validate request identifiers\n\nfor (const field of [\"user_id\", \"session_id\"]) {\n\n  if (\n    typeof body[field] !== \"string\" ||\n    !/^[a-zA-Z0-9_-]{1,128}$/.test(body[field])\n  ) {\n    return reject(`Invalid ${field}`);\n  }\n}\n\n// 2. Validate file count\n\nconst keys = Object.keys(files);\n\nif (keys.length !== 1) {\n  return reject(\"Exactly one file is required\");\n}\n\nconst binaryKey = keys[0];\nconst file = files[binaryKey];\nconst fileName = file.fileName ?? \"\";\n\n// 3. Validate filename\n\nif (\n  typeof fileName !== \"string\" ||\n  !fileName ||\n  fileName.length \u003e 255 ||\n  fileName.startsWith(\".\") ||\n  /[\u003c\u003e:\"\\/\\\\|?*\\x00-\\x1f\\x7f]/.test(fileName) ||\n  /[\\u202A-\\u202E\\u2066-\\u2069]/.test(fileName) ||\n  /[. ]$/.test(fileName)\n) {\n  return reject(\"Invalid file name\");\n}\n\nif (\n  /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\.|$)/i.test(fileName)\n) {\n  return reject(\"Reserved file name\");\n}\n\nconst dotIndex = fileName.lastIndexOf(\".\");\n\nif (dotIndex \u003c= 0) {\n  return reject(\"File extension is required\", 415);\n}\n\nconst extension = fileName\n  .slice(dotIndex + 1)\n  .toLowerCase();\n\nif (\n  !Object.prototype.hasOwnProperty.call(\n    allowedTypes,\n    extension\n  )\n) {\n  return reject(\"Unsupported file type\", 415);\n}\n\n// 4. Read actual binary content\n\nlet buffer;\n\ntry {\n  buffer = await this.helpers.getBinaryDataBuffer(\n    0,\n    binaryKey\n  );\n} catch {\n  return reject(\"Unable to read uploaded file\", 422);\n}\n\nif (!buffer.length) {\n  return reject(\"Empty file\");\n}\n\nif (buffer.length \u003e MAX_FILE_SIZE) {\n  return reject(\"Maximum file size is 10 MB\", 413);\n}\n\n// 5. Inspect binary signatures\n\nfunction hasSignature(signature) {\n\n  const expected = Buffer.from(signature);\n\n  return buffer.length \u003e= expected.length \u0026\u0026\n    buffer.subarray(0, expected.length)\n      .equals(expected);\n}\n\n// Reject common executable and archive formats\n\nconst forbiddenSignatures = [\n  [0x4D, 0x5A],             // Windows PE / MZ\n  [0x7F, 0x45, 0x4C, 0x46], // Linux ELF\n  [0x50, 0x4B, 0x03, 0x04], // ZIP\n  [0x50, 0x4B, 0x05, 0x06], // Empty ZIP\n  [0x52, 0x61, 0x72, 0x21], // RAR\n  [0x37, 0x7A, 0xBC, 0xAF], // 7-Zip\n  [0x1F, 0x8B],             // GZIP\n  [0xCF, 0xFA, 0xED, 0xFE], // Mach-O\n  [0xFE, 0xED, 0xFA, 0xCF], // Mach-O\n  [0xD0, 0xCF, 0x11, 0xE0]  // OLE container\n];\n\nfor (const signature of forbiddenSignatures) {\n  if (hasSignature(signature)) {\n    return reject(\n      \"Unsupported or suspicious binary content\",\n      415\n    );\n  }\n}\n\nconst isPDF = hasSignature(\n  Buffer.from(\"%PDF-\", \"ascii\")\n);\n\nlet detectedType;\n\n// 6. Validate PDF signature\n\nif (extension === \"pdf\") {\n\n  if (!isPDF) {\n    return reject(\n      \"File content does not match PDF extension\",\n      415\n    );\n  }\n\n  detectedType = \"PDF_CANDIDATE\";\n\n} else {\n\n  // 7. Reject PDF disguised as a text file\n\n  if (isPDF) {\n    return reject(\n      \"File content does not match its extension\",\n      415\n    );\n  }\n\n  // 8. Reject binary content in text files\n\n  const text = buffer.toString(\"utf8\");\n\n  if (!Buffer.from(text, \"utf8\").equals(buffer)) {\n    return reject(\"Invalid UTF-8 text content\", 415);\n  }\n\n  if (/[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]/.test(text)) {\n    return reject(\"Unexpected binary content\", 415);\n  }\n\n  detectedType = \"UTF8_TEXT\";\n}\n\n// 9. Forward validated binary for malware scanning\n\nreturn [{\n  json: {\n    success: true,\n    status_code: 200,\n\n    user_id: body.user_id,\n    session_id: body.session_id,\n\n    file_name: fileName,\n    file_extension: extension,\n    mime_type: allowedTypes[extension],\n    detected_type: detectedType,\n    size_bytes: buffer.length,\n\n    status: \"VALIDATED\",\n    security_scan: \"PENDING\",\n    validated_at: new Date().toISOString()\n  },\n\n  binary: {\n    data: file\n  }\n}];\n"
+                                     },
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       -304,
+                                       -48
+                                   ],
+                      "id":  "3fb87a1b-48bc-444f-aa8c-4cff2947e67d",
+                      "name":  "Validate Document"
+                  },
+                  {
+                      "parameters":  {
+                                         "options":  {
+                                                         "responseCode":  "={{ $json.status_code }}"
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.5,
+                      "position":  [
+                                       1888,
+                                       48
+                                   ],
+                      "id":  "511be485-66b7-4522-aed7-b51c2a424b2c",
+                      "name":  "Document Response"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "\nconst item = $input.first();\n\n// Reject invalid files before scanning.\n\nif (\n  item.json.success !== true ||\n  item.json.status !== \"VALIDATED\"\n) {\n  return [{ json: item.json }];\n}\n\nfunction rejectFile(status, code, message) {\n  return [{\n    json: {\n      success: false,\n      status_code: code,\n      status,\n      security_scan: status,\n      error: message\n    }\n  }];\n}\n\ntry {\n\n  const net = require(\"net\");\n\n  const buffer = await this.helpers\n    .getBinaryDataBuffer(0, \"data\");\n\n  const MAX_SIZE = 10 * 1024 * 1024;\n\n  if (!buffer.length || buffer.length \u003e MAX_SIZE) {\n    return rejectFile(\n      \"INVALID_FILE\",\n      400,\n      \"Invalid file size\"\n    );\n  }\n\n  const scanResult = await new Promise(\n    (resolve, reject) =\u003e {\n\n      const socket = new net.Socket();\n\n      let response = Buffer.alloc(0);\n      let settled = false;\n\n      const timer = setTimeout(() =\u003e {\n        finish(new Error(\"Scanner timeout\"));\n      }, 30000);\n\n      function finish(error, result) {\n\n        if (settled) return;\n\n        settled = true;\n\n        clearTimeout(timer);\n        socket.destroy();\n\n        if (error) {\n          reject(error);\n        } else {\n          resolve(result);\n        }\n      }\n\n      socket.on(\"error\", error =\u003e {\n        finish(error);\n      });\n\n      socket.on(\"close\", () =\u003e {\n        if (!settled) {\n          finish(new Error(\n            \"Incomplete scanner response\"\n          ));\n        }\n      });\n\n      socket.on(\"data\", chunk =\u003e {\n\n        response = Buffer.concat([\n          response,\n          chunk\n        ]);\n\n        if (response.length \u003e 4096) {\n          finish(new Error(\n            \"Invalid scanner response\"\n          ));\n          return;\n        }\n\n        const end = response.indexOf(0);\n\n        if (end !== -1) {\n\n          const result = response\n            .subarray(0, end)\n            .toString(\"utf8\");\n\n          finish(null, result);\n        }\n      });\n\n      socket.connect(3310, \"127.0.0.1\", () =\u003e {\n\n        try {\n\n          socket.write(\n            Buffer.from(\"zINSTREAM\\0\", \"ascii\")\n          );\n\n          const CHUNK_SIZE = 65536;\n\n          for (\n            let offset = 0;\n            offset \u003c buffer.length;\n            offset += CHUNK_SIZE\n          ) {\n\n            const chunk = buffer.subarray(\n              offset,\n              offset + CHUNK_SIZE\n            );\n\n            const header = Buffer.alloc(4);\n\n            header.writeUInt32BE(chunk.length, 0);\n\n            socket.write(header);\n            socket.write(chunk);\n          }\n\n          socket.write(Buffer.alloc(4));\n\n        } catch (error) {\n          finish(error);\n        }\n      });\n    }\n  );\n\n  // Accept only an explicit clean verdict.\n\n  if (scanResult === \"stream: OK\") {\n\n    return [{\n      json: {\n        ...item.json,\n        success: true,\n        status_code: 200,\n        status: \"SCAN_PASSED\",\n        security_scan: \"CLEAN\",\n        scanner: \"ClamAV\",\n        scanned_at: new Date().toISOString()\n      },\n      binary: item.binary\n    }];\n  }\n\n  // Malware detected.\n\n  if (scanResult.endsWith(\" FOUND\")) {\n\n    return rejectFile(\n      \"BLOCKED\",\n      422,\n      \"File rejected by security scanner\"\n    );\n  }\n\n  // Unexpected scanner response.\n\n  return rejectFile(\n    \"SCAN_ERROR\",\n    503,\n    \"Unable to verify file security\"\n  );\n\n} catch (error) {\n\n  console.error(\n    \"ClamD scanner error:\",\n    error.message\n  );\n\n  return rejectFile(\n    \"SCAN_ERROR\",\n    503,\n    \"Security scanner unavailable or scan failed\"\n  );\n}\n"
+                                     },
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       -80,
+                                       -48
+                                   ],
+                      "id":  "5edbb25e-4c2c-40e0-87b7-eae9ebe9b99f",
+                      "name":  "ClamD Security Scanner"
+                  },
+                  {
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  4
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "65e11afe-4659-44a4-b6a6-f6bdea8eee8f",
+                                                                                   "leftValue":  "={{ $json.success === true \u0026\u0026    $json.status === \"SCAN_PASSED\" \u0026\u0026    $json.security_scan === \"CLEAN\" \u0026\u0026    $json.scanner === \"ClamAV\" \u0026\u0026    !!$binary?.data }}",
+                                                                                   "rightValue":  "",
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "true",
+                                                                                                    "singleValue":  true
+                                                                                                }
+                                                                               }
+                                                                           ],
+                                                            "combinator":  "and"
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       144,
+                                       -48
+                                   ],
+                      "id":  "99371cae-fb1d-4015-b65e-1da1258adf13",
+                      "name":  "Security Decision"
+                  },
+                  {
+                      "parameters":  {
+                                         "respondWith":  "json",
+                                         "responseBody":  "={{ {\n  success: false,\n  status: \"REJECTED\",\n  error: $json.success === false\n    ? ($json.error || \"File rejected\")\n    : \"Security verification failed\"\n} }}",
+                                         "options":  {
+                                                         "responseCode":  "={{ [400, 413, 415, 422, 503].includes($json.status_code)\n   ? $json.status_code\n   : 422 }}"
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.5,
+                      "position":  [
+                                       368,
+                                       64
+                                   ],
+                      "id":  "6822fc4f-f070-4f80-b514-1c2a6ad46c60",
+                      "name":  "Reject Document"
+                  },
+                  {
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  4
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "6a06e54c-4bf0-48a1-9022-7d71ca25fd09",
+                                                                                   "leftValue":  "={{ $json.file_extension }}",
+                                                                                   "rightValue":  "pdf",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ],
+                                                            "combinator":  "and"
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       368,
+                                       -112
+                                   ],
+                      "id":  "9f244ede-adad-494b-a712-b95461fc0bd1",
+                      "name":  "Route File Type"
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "pdf",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.extractFromFile",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       624,
+                                       -128
+                                   ],
+                      "id":  "f7541957-2316-4cef-9d8e-7680d1f267c1",
+                      "name":  "Extract PDF",
+                      "alwaysOutputData":  true,
+                      "onError":  "continueRegularOutput"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "\nconst item = $input.first();\n\nconst allowedExtensions = [\n  \"txt\", \"csv\", \"md\", \"json\",\n  \"py\", \"js\", \"ts\", \"java\"\n];\n\ntry {\n\n  if (\n    item.json.status !== \"SCAN_PASSED\" ||\n    item.json.security_scan !== \"CLEAN\"\n  ) {\n    throw new Error(\"Security check not passed\");\n  }\n\n  if (!allowedExtensions.includes(\n    item.json.file_extension\n  )) {\n    throw new Error(\"Unsupported text format\");\n  }\n\n  const buffer = await this.helpers\n    .getBinaryDataBuffer(0, \"data\");\n\n  const text = buffer.toString(\"utf8\");\n\n  return [{\n    json: {\n      text\n    }\n  }];\n\n} catch {\n  return [{\n    json: {\n      error: \"Text extraction failed\"\n    }\n  }];\n}\n"
+                                     },
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       608,
+                                       48
+                                   ],
+                      "id":  "b534d7cd-cfdb-438d-ab1c-e4ca87a7e2a3",
+                      "name":  "Extract Text"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "\nconst extracted = $input.first().json;\n\nconst metadata = $(\"ClamD Security Scanner\")\n  .first().json;\n\nconst MAX_CHARACTERS = 500000;\n\nfunction reject(message, code = 422) {\n  return [{\n    json: {\n      success: false,\n      status_code: code,\n      status: \"EXTRACTION_FAILED\",\n      error: message\n    }\n  }];\n}\n\nif (\n  metadata.success !== true ||\n  metadata.status !== \"SCAN_PASSED\" ||\n  metadata.security_scan !== \"CLEAN\"\n) {\n  return reject(\"Security verification failed\");\n}\n\nif (extracted.error) {\n  return reject(\"Unable to extract file content\");\n}\n\nif (typeof extracted.text !== \"string\") {\n  return reject(\"No readable text found\");\n}\n\n// Normalize without silently truncating content.\n\nconst content = extracted.text\n  .replace(/\\r\\n/g, \"\\n\")\n  .replace(/\\u0000/g, \"\")\n  .replace(/^\\uFEFF/, \"\")\n  .trim();\n\nif (!content.length) {\n  return reject(\n    \"No readable text found. OCR may be required.\"\n  );\n}\n\nif (content.length \u003e MAX_CHARACTERS) {\n  return reject(\n    \"Extracted content exceeds processing limit\",\n    413\n  );\n}\n\nconst wordCount = content.split(/\\s+/).length;\n\nreturn [{\n  json: {\n    ...metadata,\n\n    success: true,\n    status_code: 200,\n    status: \"EXTRACTED\",\n\n    content,\n    character_count: content.length,\n    word_count: wordCount,\n\n    page_count: Number.isInteger(\n      extracted.numpages\n    ) ? extracted.numpages : null,\n\n    content_trust: \"UNTRUSTED\",\n    extracted_at: new Date().toISOString()\n  }\n}];\n"
+                                     },
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       928,
+                                       -48
+                                   ],
+                      "id":  "5f3a171f-6f80-4462-aee6-31fe58085f89",
+                      "name":  "Normalize Extracted Content"
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "executeQuery",
+                                         "query":  "\nWITH input AS (\n    SELECT $1::jsonb AS data\n),\nsaved AS (\n    INSERT INTO public.nexus_documents (\n        user_id,\n        session_id,\n        file_name,\n        file_extension,\n        mime_type,\n        size_bytes,\n        content,\n        character_count,\n        word_count,\n        page_count,\n        scanner,\n        security_scan,\n        content_trust,\n        status,\n        scanned_at,\n        extracted_at\n    )\n    SELECT\n        data-\u003e\u003e\u0027user_id\u0027,\n        data-\u003e\u003e\u0027session_id\u0027,\n        data-\u003e\u003e\u0027file_name\u0027,\n        data-\u003e\u003e\u0027file_extension\u0027,\n        data-\u003e\u003e\u0027mime_type\u0027,\n        (data-\u003e\u003e\u0027size_bytes\u0027)::integer,\n        data-\u003e\u003e\u0027content\u0027,\n        (data-\u003e\u003e\u0027character_count\u0027)::integer,\n        (data-\u003e\u003e\u0027word_count\u0027)::integer,\n        (data-\u003e\u003e\u0027page_count\u0027)::integer,\n        data-\u003e\u003e\u0027scanner\u0027,\n        data-\u003e\u003e\u0027security_scan\u0027,\n        data-\u003e\u003e\u0027content_trust\u0027,\n        \u0027STORED\u0027,\n        (data-\u003e\u003e\u0027scanned_at\u0027)::timestamptz,\n        (data-\u003e\u003e\u0027extracted_at\u0027)::timestamptz\n\n    FROM input\n\n    WHERE data-\u003e\u003e\u0027status\u0027 = \u0027EXTRACTED\u0027\n      AND data-\u003e\u003e\u0027security_scan\u0027 = \u0027CLEAN\u0027\n      AND data-\u003e\u003e\u0027content_trust\u0027 = \u0027UNTRUSTED\u0027\n      AND data-\u003e\u003e\u0027success\u0027 = \u0027true\u0027\n\n    RETURNING\n        id AS document_id,\n        user_id,\n        session_id,\n        file_name,\n        file_extension,\n        mime_type,\n        size_bytes,\n        character_count,\n        word_count,\n        page_count,\n        security_scan,\n        content_trust,\n        status,\n        created_at\n)\n\nSELECT\n    TRUE AS success,\n    201 AS status_code,\n    *\nFROM saved;\n",
+                                         "options":  {
+                                                         "queryReplacement":  "={{ [JSON.stringify($json)] }}"
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.9,
+                      "position":  [
+                                       1376,
+                                       -128
+                                   ],
+                      "id":  "5d89dabf-ea19-4e57-8e15-d1fd90e61482",
+                      "name":  "Save Document",
+                      "alwaysOutputData":  true,
+                      "onError":  "continueRegularOutput"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "const result = $input.first().json;\n\nif (\n  result.success !== true ||\n  !result.document_id ||\n  result.status !== \"STORED\"\n) {\n  return [{\n    json: {\n      success: false,\n      status_code: 503,\n      status: \"STORAGE_FAILED\",\n      error: \"Unable to save document\"\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    success: true,\n    status_code: 201,\n\n    document_id: result.document_id,\n    user_id: result.user_id,\n    session_id: result.session_id,\n\n    file_name: result.file_name,\n    file_extension: result.file_extension,\n    mime_type: result.mime_type,\n    size_bytes: result.size_bytes,\n\n    character_count: result.character_count,\n    word_count: result.word_count,\n    page_count: result.page_count,\n\n    security_scan: result.security_scan,\n    content_trust: result.content_trust,\n\n    status: result.status,\n    indexing_required: true,\n\n    created_at: result.created_at\n  }\n}];\n"
+                                     },
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       1600,
+                                       -128
+                                   ],
+                      "id":  "f086c4aa-3912-4e09-9838-77b3b3c84361",
+                      "name":  "Format Document Response"
+                  },
+                  {
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  4
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "14d6724b-0303-4e62-bfd4-58020c3be2f0",
+                                                                                   "leftValue":  "={{ $json.success === true \u0026\u0026\n   $json.status === \"EXTRACTED\" \u0026\u0026\n   $json.security_scan === \"CLEAN\" \u0026\u0026\n   $json.content_trust === \"UNTRUSTED\" \u0026\u0026\n   typeof $json.content === \"string\" \u0026\u0026\n   $json.content.length \u003e 0 }}",
+                                                                                   "rightValue":  "",
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "true",
+                                                                                                    "singleValue":  true
+                                                                                                }
+                                                                               }
+                                                                           ],
+                                                            "combinator":  "and"
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.4,
+                      "position":  [
+                                       1152,
+                                       -48
+                                   ],
+                      "id":  "4b62cf11-f1b2-4639-9abc-8baaa8527531",
+                      "name":  "Check Extraction"
+                  }
+              ],
+    "connections":  {
+                        "Webhook":  {
+                                        "main":  [
+                                                     [
+                                                         {
+                                                             "node":  "Validate Document",
+                                                             "type":  "main",
+                                                             "index":  0
+                                                         }
+                                                     ]
+                                                 ]
+                                    },
+                        "Validate Document":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "ClamD Security Scanner",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              },
+                        "ClamD Security Scanner":  {
+                                                       "main":  [
+                                                                    [
+                                                                        {
+                                                                            "node":  "Security Decision",
+                                                                            "type":  "main",
+                                                                            "index":  0
+                                                                        }
+                                                                    ]
+                                                                ]
+                                                   },
+                        "Security Decision":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "Route File Type",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ],
+                                                               [
+                                                                   {
+                                                                       "node":  "Reject Document",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              },
+                        "Route File Type":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "Extract PDF",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ],
+                                                             [
+                                                                 {
+                                                                     "node":  "Extract Text",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "Extract PDF":  {
+                                            "main":  [
+                                                         [
+                                                             {
+                                                                 "node":  "Normalize Extracted Content",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ]
+                                                     ]
+                                        },
+                        "Extract Text":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "Normalize Extracted Content",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "Normalize Extracted Content":  {
+                                                            "main":  [
+                                                                         [
+                                                                             {
+                                                                                 "node":  "Check Extraction",
+                                                                                 "type":  "main",
+                                                                                 "index":  0
+                                                                             }
+                                                                         ]
+                                                                     ]
+                                                        },
+                        "Save Document":  {
+                                              "main":  [
+                                                           [
+                                                               {
+                                                                   "node":  "Format Document Response",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ]
+                                                       ]
+                                          },
+                        "Format Document Response":  {
+                                                         "main":  [
+                                                                      [
+                                                                          {
+                                                                              "node":  "Document Response",
+                                                                              "type":  "main",
+                                                                              "index":  0
+                                                                          }
+                                                                      ]
+                                                                  ]
+                                                     },
+                        "Check Extraction":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "Save Document",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ],
+                                                              [
+                                                                  {
+                                                                      "node":  "Document Response",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "binaryMode":  "separate"
+                 },
+    "nodeGroups":  [
+
+                   ],
+    "versionId":  "164098f3-653b-4b8b-a4cd-0e9f7af2c867",
+    "activeVersionId":  "164098f3-653b-4b8b-a4cd-0e9f7af2c867",
+    "versionCounter":  77,
+    "triggerCount":  1,
+    "sourceWorkflowId":  null,
+    "tags":  [
+
+             ],
+    "versionMetadata":  {
+                            "name":  "Version 164098f3",
+                            "description":  ""
+                        }
+}

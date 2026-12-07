@@ -1,0 +1,109 @@
+﻿{
+    "updatedAt":  "2026-12-04T10:28:59.813Z",
+    "createdAt":  "2026-12-04T10:25:42.403Z",
+    "id":  "M1dYqpX6Lr4kUls5",
+    "name":  "Nexus AI - Update Research Progress",
+    "description":  null,
+    "active":  false,
+    "isArchived":  false,
+    "nodes":  [
+                  {
+                      "parameters":  {
+                                         "workflowInputs":  {
+                                                                "values":  [
+                                                                               {
+                                                                                   "name":  "request_id"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "stage"
+                                                                               },
+                                                                               {
+                                                                                   "name":  "payload"
+                                                                               }
+                                                                           ]
+                                                            }
+                                     },
+                      "type":  "n8n-nodes-base.executeWorkflowTrigger",
+                      "typeVersion":  1.3,
+                      "position":  [
+                                       -224,
+                                       0
+                                   ],
+                      "id":  "98b8ba17-63d0-4f7b-bf5b-aea039f3eeb2",
+                      "name":  "When Executed by Another Workflow"
+                  },
+                  {
+                      "parameters":  {
+                                         "operation":  "executeQuery",
+                                         "query":  "WITH updated AS (\n\n    UPDATE public.research_jobs\n\n    SET\n        stage = $2::text,\n        updated_at = NOW()\n\n    WHERE request_id = $1::uuid\n\n    AND status = \u0027RUNNING\u0027\n\n    AND $2::text IN (\n        \u0027SEARCHING\u0027,\n        \u0027READING_SOURCES\u0027,\n        \u0027ANALYZING_EVIDENCE\u0027,\n        \u0027FOLLOW_UP_RESEARCH\u0027,\n        \u0027READING_ADDITIONAL_SOURCES\u0027,\n        \u0027ANALYZING_ADDITIONAL_EVIDENCE\u0027,\n        \u0027WRITING_REPORT\u0027,\n        \u0027SAVING_REPORT\u0027\n    )\n\n    RETURNING request_id\n\n)\n\nSELECT\n    EXISTS (\n        SELECT 1 FROM updated\n    ) AS updated,\n\n    $3::jsonb AS payload;",
+                                         "options":  {
+                                                         "queryReplacement":  "={{ [\n    $json.request_id,\n    $json.stage,\n    $json.payload\n] }}"
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.9,
+                      "position":  [
+                                       0,
+                                       0
+                                   ],
+                      "id":  "84b18455-3950-413a-a322-33c8e3a8288f",
+                      "name":  "Update Research Stage"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "const input = $input.first().json;\n\nif (input.updated !== true) {\n    throw new Error(\n        \"Research stage update failed\"\n    );\n}\n\nlet payload = input.payload;\n\nif (typeof payload === \"string\") {\n    payload = JSON.parse(payload);\n}\n\nif (\n    !payload ||\n    typeof payload !== \"object\" ||\n    Array.isArray(payload)\n) {\n    throw new Error(\"Invalid research payload\");\n}\n\nreturn [{\n    json: payload\n}];"
+                                     },
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       224,
+                                       0
+                                   ],
+                      "id":  "5e6e6ac9-41fd-4bca-a2cb-372c11ac6d33",
+                      "name":  "Restore Payload"
+                  }
+              ],
+    "connections":  {
+                        "When Executed by Another Workflow":  {
+                                                                  "main":  [
+                                                                               [
+                                                                                   {
+                                                                                       "node":  "Update Research Stage",
+                                                                                       "type":  "main",
+                                                                                       "index":  0
+                                                                                   }
+                                                                               ]
+                                                                           ]
+                                                              },
+                        "Update Research Stage":  {
+                                                      "main":  [
+                                                                   [
+                                                                       {
+                                                                           "node":  "Restore Payload",
+                                                                           "type":  "main",
+                                                                           "index":  0
+                                                                       }
+                                                                   ]
+                                                               ]
+                                                  }
+                    },
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "binaryMode":  "separate"
+                 },
+    "nodeGroups":  [
+
+                   ],
+    "versionId":  "cb6f77f6-0d69-4a71-8324-b93219c668df",
+    "activeVersionId":  "cb6f77f6-0d69-4a71-8324-b93219c668df",
+    "versionCounter":  18,
+    "triggerCount":  0,
+    "sourceWorkflowId":  null,
+    "tags":  [
+
+             ],
+    "versionMetadata":  {
+                            "name":  "Version cb6f77f6",
+                            "description":  ""
+                        }
+}
